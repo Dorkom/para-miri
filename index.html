@@ -18,11 +18,12 @@
 <style>
 /* ============ base ============ */
 * { -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
+html { -webkit-text-size-adjust: 100%; touch-action: pan-y pinch-zoom; }
 body {
   margin: 0; background: #050b1a; color: #d8ddea;
   font-family: 'Alegreya', Georgia, 'Times New Roman', serif;
-  overflow-x: hidden; overscroll-behavior-y: none;
+  overflow-x: hidden; overflow-x: clip; /* clip donde se soporta; ya nada desborda de verdad */
+  touch-action: pan-y pinch-zoom;
 }
 button { font-family: inherit; touch-action: manipulation; }
 p { orphans: 3; widows: 3; }
@@ -40,13 +41,13 @@ p { orphans: 3; widows: 3; }
 }
 
 /* ============ cielo fijo ============ */
-.sky { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; }
+.sky { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; pointer-events: none; }
 .sky-night { position: absolute; top: 0; right: 0; bottom: 0; left: 0;
   background: linear-gradient(180deg, #04091a 0%, #0a1631 42%, #14295a 80%, #1c3567 100%); }
 #skyDawn { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0;
   background: linear-gradient(180deg, #0b1231 0%, #1c2950 48%, #3d365f 70%, #7c5560 84%, #c08a52 94%, #e3b56d 100%); }
 
-#stars { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; pointer-events: none; }
+#stars { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .st { position: absolute; border-radius: 50%; background: #fff;
   box-shadow: 0 0 6px 1px rgba(255,255,255,.55); opacity: .8;
   animation: twinkle 3.2s ease-in-out infinite; }
@@ -65,10 +66,16 @@ p { orphans: 3; widows: 3; }
   background: #fff; box-shadow: 0 0 10px 2px rgba(255,255,255,.8); }
 
 /* ============ mar fijo ============ */
-.wave { position: fixed; left: 0; bottom: -8vh; display: block; width: 200%; pointer-events: none; will-change: transform; }
-.wave--far   { height: 20vh; z-index: 3; animation: drift 46s linear infinite; }
-.wave--mid   { height: 25vh; z-index: 5; animation: drift 30s linear infinite; }
-.wave--front { height: 29vh; z-index: 6; animation: drift 19s linear infinite; }
+/* contenedor fixed al viewport EXACTO que recorta: el svg de 200% vive dentro y nada desborda */
+.wave-wrap { position: fixed; left: 0; right: 0; bottom: -8vh; overflow: hidden; overflow: clip;
+  pointer-events: none; will-change: transform; }
+.wave-wrap--far   { height: 20vh; z-index: 3; }
+.wave-wrap--mid   { height: 25vh; z-index: 5; }
+.wave-wrap--front { height: 29vh; z-index: 6; }
+.wave { display: block; width: 200%; height: 100%; }
+.wave--far   { animation: drift 46s linear infinite; }
+.wave--mid   { animation: drift 30s linear infinite; }
+.wave--front { animation: drift 19s linear infinite; }
 @keyframes drift { to { transform: translateX(-50%); } }
 .wave.driven { animation: none; }
 
@@ -107,7 +114,7 @@ p { orphans: 3; widows: 3; }
 #hint .chev { width: 30px; height: 18px; animation: hintbob 2.2s ease-in-out infinite; }
 @keyframes hintbob { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(7px); opacity: 1; } }
 
-.pier { position: absolute; left: -1vw; bottom: 15vh; width: 30vw; min-width: 118px; z-index: 1; }
+.pier { position: absolute; left: 0; bottom: 15vh; width: 30vw; min-width: 118px; z-index: 1; }
 #rope { position: absolute; left: 19vw; bottom: 22vh; width: 15vw; min-width: 62px; z-index: 2; }
 
 /* --- escena 2: travesía --- */
@@ -123,12 +130,12 @@ p { orphans: 3; widows: 3; }
 .pm3 { font-size: 11px; color: #8a6a35; margin: 5px 0 0; font-style: italic; }
 
 /* --- escena 3: la carta --- */
-#letter { position: relative; padding: 4vh max(4vw, var(--sa-r)) 12vh max(4vw, var(--sa-l)); }
+#letter { position: relative; padding: 4vh max(5vw, calc(var(--sa-r) + 14px)) 12vh max(5vw, calc(var(--sa-l) + 14px)); }
 .sheet { position: relative; max-width: 620px; margin: 0 auto; will-change: transform, opacity; }
-.sheet::before { content: ""; position: absolute; top: -46px; left: -34px; right: -34px; bottom: -46px;
+.sheet::before { content: ""; position: absolute; top: -26px; left: -14px; right: -14px; bottom: -26px;
   background: radial-gradient(ellipse 62% 48% at 50% 52%, rgba(2,6,18,.5), rgba(2,6,18,0) 72%);
-  z-index: -1; pointer-events: none; border-radius: 48px; }
-.sheet-bg { position: absolute; top: -18px; left: -16px; width: calc(100% + 32px); height: calc(100% + 36px);
+  z-index: -1; pointer-events: none; border-radius: 40px; }
+.sheet-bg { position: absolute; top: -18px; left: -14px; width: calc(100% + 28px); height: calc(100% + 36px);
   pointer-events: none; }
 .compass { position: absolute; width: 78px; height: 78px; opacity: .15; pointer-events: none; }
 .compass--tr { top: 30px; right: 24px; }
@@ -233,9 +240,11 @@ p { orphans: 3; widows: 3; }
 </div>
 
 <!-- mar: capa lejana -->
-<svg class="wave wave--far" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true">
-  <path fill="#14284e" d="M0 52 q30 -11 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 L1440 90 L0 90 Z"/>
-</svg>
+<div class="wave-wrap wave-wrap--far" aria-hidden="true">
+  <svg class="wave wave--far" viewBox="0 0 1440 90" preserveAspectRatio="none">
+    <path fill="#14284e" d="M0 52 q30 -11 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 L1440 90 L0 90 Z"/>
+  </svg>
+</div>
 
 <!-- barco -->
 <div id="ship" aria-hidden="true">
@@ -284,15 +293,19 @@ p { orphans: 3; widows: 3; }
 </div>
 
 <!-- mar: capa media -->
-<svg class="wave wave--mid" viewBox="0 0 1440 110" preserveAspectRatio="none" aria-hidden="true">
-  <path fill="#0e1c3c" d="M0 60 q36 -16 72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 L1440 110 L0 110 Z"/>
-</svg>
+<div class="wave-wrap wave-wrap--mid" aria-hidden="true">
+  <svg class="wave wave--mid" viewBox="0 0 1440 110" preserveAspectRatio="none">
+    <path fill="#0e1c3c" d="M0 60 q36 -16 72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 t72 0 L1440 110 L0 110 Z"/>
+  </svg>
+</div>
 
 <!-- mar: capa delantera -->
-<svg class="wave wave--front" viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
-  <path fill="#091430" d="M0 70 q45 -22 90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 L1440 130 L0 130 Z"/>
-  <path fill="none" stroke="rgba(233,194,104,.16)" stroke-width="2.5" d="M0 70 q45 -22 90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0"/>
-</svg>
+<div class="wave-wrap wave-wrap--front" aria-hidden="true">
+  <svg class="wave wave--front" viewBox="0 0 1440 130" preserveAspectRatio="none">
+    <path fill="#091430" d="M0 70 q45 -22 90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 L1440 130 L0 130 Z"/>
+    <path fill="none" stroke="rgba(233,194,104,.16)" stroke-width="2.5" d="M0 70 q45 -22 90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0 t90 0"/>
+  </svg>
+</div>
 
 <!-- ============ contenido ============ -->
 <div id="page">
@@ -576,6 +589,58 @@ p { orphans: 3; widows: 3; }
 
   var windC = 0; /* viento global para la nieve (-1..1) */
 
+  /* ================= PARACAÍDAS: solo entra en acción si el navegador bloqueó el scroll nativo =================
+     Listeners 100% pasivos (nunca preventDefault). Si tras ~3 touchmove con el dedo moviéndose >12px
+     acumulados el scrollY NO cambió (nativo muerto), ESE gesto se conduce a mano (scrollTo 1:1) hasta
+     el touchend. Si el scroll nativo funciona, se autodescarta en el mismo gesto: interferencia cero. */
+  (function () {
+    if (!window.addEventListener) return;
+    function pageY() {
+      return window.pageYOffset || (document.documentElement && document.documentElement.scrollTop) ||
+             (document.body && document.body.scrollTop) || 0;
+    }
+    var active = false, rescue = false, touchId = null, startY = 0, startTouchY = 0, moves = 0, lastSet = -1;
+    function reset() { active = false; rescue = false; touchId = null; moves = 0; lastSet = -1; }
+    window.addEventListener("touchstart", function (e) {
+      if (!e.touches || !e.touches.length) return;
+      if (e.touches.length > 1) { reset(); return; }           /* multi-touch: fuera (solo primer dedo) */
+      var t = e.target;
+      if (t && t.closest && t.closest("#ddmWrap")) return;     /* gestos del caracol: suyos, no los secuestramos */
+      touchId = e.touches[0].identifier;
+      startY = pageY();
+      startTouchY = e.touches[0].clientY;
+      moves = 0; rescue = false; active = true; lastSet = -1;
+    }, { passive: true });
+    window.addEventListener("touchmove", function (e) {
+      if (!active || !e.touches) return;
+      var t = null;
+      for (var i = 0; i < e.touches.length; i++) if (e.touches[i].identifier === touchId) { t = e.touches[i]; break; }
+      if (!t) return;
+      var dy = startTouchY - t.clientY;                        /* dedo hacia arriba = página hacia abajo */
+      if (!rescue) {
+        moves++;
+        if (moves >= 3 && Math.abs(dy) > 12) {
+          if (Math.abs(pageY() - startY) < 1) rescue = true;   /* nativo muerto → rescatar este gesto */
+          else reset();                                        /* nativo vivo → no estorbar jamás */
+        }
+        return;
+      }
+      var cur = pageY();
+      if (lastSet >= 0 && Math.abs(cur - lastSet) > 3) { reset(); return; }  /* el nativo despertó: soltar */
+      var max = Math.max(0, (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight);
+      var y = Math.max(0, Math.min(max, startY + dy));         /* 1:1 con el dedo, clamp a los extremos */
+      window.scrollTo(0, y);                                   /* sin preventDefault, sin momentum fingido */
+      lastSet = y;
+    }, { passive: true });
+    window.addEventListener("touchend", function (e) {
+      /* al soltar el dedo rastreado: fin del rescate; el momentum nativo (si llega) termina solo */
+      if (!e.touches || !e.touches.length) { reset(); return; }
+      for (var i = 0; i < e.touches.length; i++) if (e.touches[i].identifier === touchId) return;
+      reset();
+    }, { passive: true });
+    window.addEventListener("touchcancel", function () { reset(); }, { passive: true });
+  })();
+
   /* ================= nieve (canvas, <=90 copos, dpr<=2, pausada en background) ================= */
   (function () {
     var cv = $("#snow"); if (!cv) return;
@@ -845,9 +910,9 @@ p { orphans: 3; widows: 3; }
   });
   master.fromTo(".moon", { x: 0, y: 0 }, { x: function () { return -0.07 * window.innerWidth; }, y: function () { return 0.07 * window.innerHeight; }, scale: 0.92 }, 0)
         .fromTo("#stars", { y: 0 }, { y: function () { return -0.028 * window.innerHeight; } }, 0)
-        .fromTo(".wave--far", { y: 0 }, { y: function () { return -0.012 * window.innerHeight; } }, 0)
-        .fromTo(".wave--mid", { y: 0 }, { y: function () { return -0.026 * window.innerHeight; } }, 0)
-        .fromTo(".wave--front", { y: 0 }, { y: function () { return -0.045 * window.innerHeight; } }, 0);
+        .fromTo(".wave-wrap--far", { y: 0 }, { y: function () { return -0.012 * window.innerHeight; } }, 0)
+        .fromTo(".wave-wrap--mid", { y: 0 }, { y: function () { return -0.026 * window.innerHeight; } }, 0)
+        .fromTo(".wave-wrap--front", { y: 0 }, { y: function () { return -0.045 * window.innerHeight; } }, 0);
 
   ScrollTrigger.create({
     trigger: "#page", start: "top top", end: "bottom bottom",
