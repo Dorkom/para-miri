@@ -125,8 +125,11 @@ p { orphans: 3; widows: 3; }
 /* --- escena 3: la carta --- */
 #letter { position: relative; padding: 4vh max(4vw, var(--sa-r)) 12vh max(4vw, var(--sa-l)); }
 .sheet { position: relative; max-width: 620px; margin: 0 auto; will-change: transform, opacity; }
+.sheet::before { content: ""; position: absolute; top: -46px; left: -34px; right: -34px; bottom: -46px;
+  background: radial-gradient(ellipse 62% 48% at 50% 52%, rgba(2,6,18,.5), rgba(2,6,18,0) 72%);
+  z-index: -1; pointer-events: none; border-radius: 48px; }
 .sheet-bg { position: absolute; top: -18px; left: -16px; width: calc(100% + 32px); height: calc(100% + 36px);
-  pointer-events: none; filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
+  pointer-events: none; }
 .compass { position: absolute; width: 78px; height: 78px; opacity: .15; pointer-events: none; }
 .compass--tr { top: 30px; right: 24px; }
 .compass--bl { bottom: 30px; left: 24px; }
@@ -137,8 +140,7 @@ p { orphans: 3; widows: 3; }
 .salutation { font-size: 1.3em; font-weight: 700; color: #58231a; margin: 0 0 1.8em !important; }
 .dropcap { float: left; font-family: 'Pirata One', 'Alegreya', Georgia, serif; font-size: 3.4em; line-height: .82;
   color: #8c6a1f; padding: .03em .12em 0 0; transform-origin: 18% 82%; }
-.pl .ln { padding: 0 .12em; margin: 0 -.12em; will-change: transform; }
-.wd { will-change: transform, opacity; }
+.pl .ln { padding: 0 .12em; margin: 0 -.12em; }
 .ddm-phrase { color: #201509;
   background-image: linear-gradient(90deg, #b98a2e, #e0b45c);
   background-repeat: no-repeat; background-position: 0 96%; background-size: 100% 2px;
@@ -574,11 +576,13 @@ p { orphans: 3; widows: 3; }
 
   var windC = 0; /* viento global para la nieve (-1..1) */
 
-  /* ================= nieve (canvas, <=140 copos, dpr<=2) ================= */
+  /* ================= nieve (canvas, <=90 copos, dpr<=2, pausada en background) ================= */
   (function () {
     var cv = $("#snow"); if (!cv) return;
     var ctx = cv.getContext && cv.getContext("2d"); if (!ctx) return;
     var W = 0, H = 0, flakes = [], t = 0;
+    var visible = true, last = 0, rafId = 0;
+    var gsapDrive = !REDUCED && !!window.gsap;
     function size() {
       W = window.innerWidth; H = window.innerHeight;
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -588,7 +592,7 @@ p { orphans: 3; widows: 3; }
     }
     function make() {
       flakes = [];
-      var n = Math.max(60, Math.min(140, Math.round(W * H / 3200)));
+      var n = Math.max(50, Math.min(90, Math.round(W * H / 3600)));
       for (var i = 0; i < n; i++) {
         flakes.push({
           x: Math.random() * W, y: Math.random() * H,
@@ -600,6 +604,7 @@ p { orphans: 3; widows: 3; }
         });
       }
     }
+    /* el loop solo escribe en el canvas: cero lecturas/escrituras de layout (sin thrash) */
     function draw(dt) {
       t += dt;
       ctx.clearRect(0, 0, W, H);
@@ -612,21 +617,37 @@ p { orphans: 3; widows: 3; }
         ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fillStyle = f.c; ctx.fill();
       }
     }
-    function onRes() { size(); make(); if (REDUCED) draw(0); }
+    function shouldDraw() { return !document.hidden && visible; }
+    function loop(now) {
+      rafId = 0;
+      if (!shouldDraw()) return; /* sin rAF en background: se re-arma al volver */
+      var dt = Math.min(((now || 0) - last) / 1000 || 0.016, 0.05);
+      last = now || 0;
+      draw(dt);
+      rafId = window.requestAnimationFrame(loop);
+    }
+    function arm() { if (!rafId) rafId = window.requestAnimationFrame(loop); }
     size(); make();
-    window.addEventListener("resize", onRes);
+    window.addEventListener("resize", function () { size(); make(); if (REDUCED) draw(0); });
+    if (window.IntersectionObserver) {
+      try {
+        new IntersectionObserver(function (en) {
+          visible = !!(en && en[0] && en[0].isIntersecting);
+          if (visible && !gsapDrive) arm();
+        }, { threshold: 0.01 }).observe(cv);
+      } catch (e) {}
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && visible && !gsapDrive) { last = 0; arm(); }
+    });
     if (REDUCED) { draw(0); return; }
-    if (window.gsap) {
-      gsap.ticker.add(function (time, dMs) { draw(Math.min((dMs || 16) / 1000, 0.05)); });
+    if (gsapDrive) {
+      gsap.ticker.add(function (time, dMs) {
+        if (!shouldDraw()) return; /* gsap no hace tick en background; doble seguro */
+        draw(Math.min((dMs || 16) / 1000, 0.05));
+      });
     } else {
-      var last = 0;
-      function loop(now) {
-        var dt = Math.min(((now || 0) - last) / 1000 || 0.016, 0.05);
-        last = now || 0;
-        draw(dt);
-        window.requestAnimationFrame(loop);
-      }
-      window.requestAnimationFrame(loop);
+      arm();
     }
   })();
 
@@ -776,12 +797,12 @@ p { orphans: 3; widows: 3; }
 
   /* ---- salida del puerto: el dedo desamarra el barco ---- */
   var heroExit = gsap.timeline({
-    scrollTrigger: { trigger: "#hero", start: "top top", end: "bottom top", scrub: 0.8, invalidateOnRefresh: true }
+    scrollTrigger: { trigger: "#hero", start: "top top", end: "bottom top", scrub: 0.5, invalidateOnRefresh: true }
   });
   heroExit.to("#heroInner", { y: function () { return -0.09 * window.innerHeight; }, ease: "none" }, 0)
            .to("#heroInner", { opacity: 0, ease: "none", duration: 0.45 }, 0.5)
            .to(".pier", { y: function () { return 0.05 * window.innerHeight; }, ease: "none" }, 0);
-  var ropeTl = gsap.timeline({ scrollTrigger: { trigger: "#hero", start: "top top", end: "42% top", scrub: 0.6 } });
+  var ropeTl = gsap.timeline({ scrollTrigger: { trigger: "#hero", start: "top top", end: "42% top", scrub: 0.4 } });
   if (hasDraw) ropeTl.fromTo("#ropePath", { drawSVG: "0% 100%" }, { drawSVG: "82% 100%", ease: "none", duration: 0.75 }, 0);
   ropeTl.to("#rope", { opacity: 0, ease: "none", duration: 0.25 }, 0.75);
 
@@ -794,19 +815,19 @@ p { orphans: 3; widows: 3; }
   gsap.fromTo(ship,
     { x: function () { return 0.02 * window.innerWidth; }, y: 0, rotation: 1.6, scale: 1 },
     { x: function () { return 0.18 * window.innerWidth; }, y: function () { return -0.015 * window.innerHeight; }, rotation: -2.3, scale: 1, ease: "none",
-      scrollTrigger: { trigger: "#interlude", start: "top bottom", end: "top 15%", scrub: 1.1, invalidateOnRefresh: true } });
+      scrollTrigger: { trigger: "#interlude", start: "top bottom", end: "top 15%", scrub: 0.5, invalidateOnRefresh: true } });
   gsap.fromTo(bobProxy, { ts: 0.55 }, { ts: 1, ease: "none", onUpdate: bobSet,
     scrollTrigger: { trigger: "#interlude", start: "top bottom", end: "top 15%", scrub: true } });
 
   gsap.fromTo(ship,
     { x: function () { return 0.18 * window.innerWidth; } },
     { x: function () { return 0.30 * window.innerWidth; }, scale: 0.94, ease: "none",
-      scrollTrigger: { trigger: "#letter", start: "top 60%", end: "bottom 52%", scrub: 1.1, invalidateOnRefresh: true, immediateRender: false } });
+      scrollTrigger: { trigger: "#letter", start: "top 60%", end: "bottom 52%", scrub: 0.5, invalidateOnRefresh: true, immediateRender: false } });
 
   gsap.fromTo(ship,
     { x: function () { return 0.30 * window.innerWidth; }, rotation: -2.3, scale: 0.94 },
     { x: function () { return 0.235 * window.innerWidth; }, rotation: 0, scale: 0.9, y: function () { return 0.008 * window.innerHeight; }, ease: "sine.inOut",
-      scrollTrigger: { trigger: "#fin", start: "top 38%", end: "top 4%", scrub: 1.3, invalidateOnRefresh: true, immediateRender: false } });
+      scrollTrigger: { trigger: "#fin", start: "top 38%", end: "top 4%", scrub: 0.5, invalidateOnRefresh: true, immediateRender: false } });
   gsap.fromTo(bobProxy, { ts: 1 }, { ts: 0.32, ease: "none", onUpdate: bobSet,
     scrollTrigger: { trigger: "#fin", start: "top 40%", end: "top 5%", scrub: true, immediateRender: false } });
 
@@ -820,7 +841,7 @@ p { orphans: 3; widows: 3; }
 
   var master = gsap.timeline({
     defaults: { ease: "none" },
-    scrollTrigger: { trigger: "#page", start: "top top", end: "bottom bottom", scrub: 1, invalidateOnRefresh: true }
+    scrollTrigger: { trigger: "#page", start: "top top", end: "bottom bottom", scrub: 0.8, invalidateOnRefresh: true }
   });
   master.fromTo(".moon", { x: 0, y: 0 }, { x: function () { return -0.07 * window.innerWidth; }, y: function () { return 0.07 * window.innerHeight; }, scale: 0.92 }, 0)
         .fromTo("#stars", { y: 0 }, { y: function () { return -0.028 * window.innerHeight; } }, 0)
@@ -849,56 +870,31 @@ p { orphans: 3; widows: 3; }
   /* ---- travesía: ruta punteada + matasello ---- */
   if (hasDraw) {
     gsap.fromTo("#routePath", { drawSVG: "0%" }, { drawSVG: "100%", ease: "none",
-      scrollTrigger: { trigger: "#interlude", start: "top 85%", end: "bottom 60%", scrub: 0.8 } });
+      scrollTrigger: { trigger: "#interlude", start: "top 85%", end: "bottom 60%", scrub: 0.5 } });
   }
-  gsap.timeline({ scrollTrigger: { trigger: ".postmark", start: "top 90%", end: "top 55%", scrub: 0.7 } })
+  gsap.timeline({ scrollTrigger: { trigger: ".postmark", start: "top 90%", end: "top 55%", scrub: 0.5 } })
     .fromTo(".postmark", { y: 80, opacity: 0, rotate: -9 }, { y: 0, opacity: 1, rotate: -2.5, ease: "none" }, 0)
     .fromTo(".stamp", { scale: 1.5, opacity: 0 }, { scale: 1, opacity: 1, ease: "power2.out", duration: 0.5 }, 0.35);
 
   /* ---- el pergamino sube del mar ---- */
-  gsap.timeline({ scrollTrigger: { trigger: ".sheet", start: "top 95%", end: "top 60%", scrub: 0.9 } })
+  gsap.timeline({ scrollTrigger: { trigger: ".sheet", start: "top 95%", end: "top 60%", scrub: 0.5 } })
     .from(".sheet", { y: 110, opacity: 0, ease: "none" }, 0);
 
   /* ---- saludo + primer párrafo (letra capital) ---- */
-  gsap.timeline({ scrollTrigger: { trigger: ".salutation", start: "top 88%", end: "top 50%", scrub: 0.7 } })
+  gsap.timeline({ scrollTrigger: { trigger: ".salutation", start: "top 88%", end: "top 50%", scrub: 0.5 } })
     .from(".salutation", { opacity: 0, y: 42, ease: "none" }, 0);
-  gsap.timeline({ scrollTrigger: { trigger: "#p1", start: "top 88%", end: "top 38%", scrub: 0.7 } })
+  gsap.timeline({ scrollTrigger: { trigger: "#p1", start: "top 88%", end: "top 42%", scrub: 0.5 } })
     .from(".dropcap", { scale: 0.3, rotation: -14, opacity: 0, duration: 0.4, ease: "back.out(1.8)" }, 0)
     .from("#p1", { opacity: 0, y: 54, ease: "none", duration: 0.7 }, 0.12);
 
-  /* ---- párrafo One Piece: palabras + subrayado dorado que se dibuja ---- */
+  /* ---- párrafo One Piece: init del subrayado (el reveal por palabras vive en buildLetterFX) ---- */
   if (phrase) { try { phrase.style.backgroundSize = "0% 2px"; } catch (e) {} }
-  (function () {
-    var p5 = $("#p5"); if (!p5) return;
-    function drawLine(tl, at) {
-      if (!phrase) return;
-      var uo = { u: 0 };
-      tl.to(uo, { u: 1, ease: "power1.inOut", duration: 1.1,
-        onUpdate: function () { phrase.style.backgroundSize = (uo.u * 100).toFixed(1) + "% 2px"; } }, at);
-    }
-    if (hasSplit) {
-      try {
-        var sp = SplitText.create(p5, { type: "words", wordsClass: "wd" });
-        var tl = gsap.timeline({ scrollTrigger: { trigger: p5, start: "top 86%", end: "bottom 64%", scrub: 0.7 } });
-        tl.from(sp.words, { opacity: 0, yPercent: 42, stagger: 0.09, ease: "none", duration: 0.4 }, 0);
-        drawLine(tl, ">0.2");
-      } catch (err) {
-        var tl2 = gsap.timeline({ scrollTrigger: { trigger: p5, start: "top 88%", end: "top 40%", scrub: 0.7 } });
-        tl2.from(p5, { opacity: 0, y: 36, ease: "none" }, 0);
-        drawLine(tl2, 0.35);
-      }
-    } else {
-      var tl3 = gsap.timeline({ scrollTrigger: { trigger: p5, start: "top 88%", end: "top 40%", scrub: 0.7 } });
-      tl3.from(p5, { opacity: 0, y: 36, ease: "none" }, 0);
-      drawLine(tl3, 0.35);
-    }
-  })();
 
   /* ---- firma: floreado dibujado + copo que se posa ---- */
   gsap.set("#copo", { opacity: 0 });
   if (hasDraw) { try { gsap.set("#flourishPath", { drawSVG: "0%" }); } catch (e) {} }
   else { try { gsap.set("#flourish", { scaleX: 0, transformOrigin: "100% 50%" }); } catch (e) {} }
-  gsap.timeline({ scrollTrigger: { trigger: ".firma", start: "top 88%", end: "top 46%", scrub: 0.8 } })
+  gsap.timeline({ scrollTrigger: { trigger: ".firma", start: "top 88%", end: "top 46%", scrub: 0.5 } })
     .from(".firma", { opacity: 0, y: 44, ease: "none" }, 0);
   ScrollTrigger.create({
     trigger: ".firma", start: "top 72%", once: true,
@@ -913,10 +909,10 @@ p { orphans: 3; widows: 3; }
   });
 
   /* ---- llegada: alba cálido, luna que se pone, microcierre, estrella fugaz ---- */
-  gsap.timeline({ scrollTrigger: { trigger: "#fin", start: "top 95%", end: "bottom bottom", scrub: 1 } })
+  gsap.timeline({ scrollTrigger: { trigger: "#fin", start: "top 95%", end: "bottom bottom", scrub: 0.5 } })
     .fromTo("#skyDawn", { opacity: 0 }, { opacity: 1, ease: "none" }, 0)
     .to(".moon", { opacity: 0.45, ease: "none" }, 0);
-  gsap.timeline({ scrollTrigger: { trigger: "#microcierre", start: "top 92%", end: "top 55%", scrub: 0.8 } })
+  gsap.timeline({ scrollTrigger: { trigger: "#microcierre", start: "top 92%", end: "top 55%", scrub: 0.5 } })
     .from("#microcierre", { opacity: 0, y: 38, ease: "none" }, 0);
 
   gsap.set("#fugaz", { rotation: 24, opacity: 0 });
@@ -947,67 +943,148 @@ p { orphans: 3; widows: 3; }
       onComplete: function () { gsap.delayedCall(3.4 + Math.random() * 2.6, blinkLoop); } });
   })();
 
-  /* ---- revelado por líneas (espera a las fuentes) ---- */
-  var lineFx = [];
+  /* ---- revelado de la carta: grupos cortos que nunca dejan cajas en blanco ---- */
+  var letterFx = [];   /* entradas: { split?, groups: [{el, trig, tw, targets, done?, forced?}] } */
   var linesBuilt = false;
-  function killLineFx() {
-    lineFx.forEach(function (fx) {
+
+  function killFx() {
+    letterFx.forEach(function (fx) {
       try {
-        if (fx.trig) fx.trig.kill();
-        if (fx.tw) fx.tw.kill();
-        if (fx.tl) { if (fx.tl.scrollTrigger) fx.tl.scrollTrigger.kill(); fx.tl.kill(); }
+        if (fx.groups) fx.groups.forEach(function (g) {
+          if (g.tw) g.tw.kill();
+          if (g.trig) g.trig.kill();
+        });
         if (fx.split) fx.split.revert();
       } catch (e) {}
     });
-    lineFx = [];
-  }
-  function blockReveal(p) {
-    return gsap.from(p, { opacity: 0, y: 34, ease: "none",
-      scrollTrigger: { trigger: p, start: "top 88%", end: "top 52%", scrub: 0.7 } });
-  }
-  function buildLetterLines() {
-    if (linesBuilt) return;
-    linesBuilt = true;
-    if (!hasSplit) {
-      $$(".pl").forEach(function (p) { lineFx.push({ tl: blockReveal(p) }); });
-      ScrollTrigger.refresh();
-      return;
-    }
-    $$(".pl").forEach(function (p) {
-      try {
-        var split = SplitText.create(p, { type: "lines", mask: "lines", linesClass: "ln" });
-        var tw = gsap.from(split.lines, { yPercent: 118, stagger: 0.12, ease: "none" });
-        var trig = ScrollTrigger.create({ trigger: p, start: "top 86%", end: "bottom 64%", scrub: 0.7, animation: tw });
-        lineFx.push({ split: split, trig: trig, tw: tw });
-      } catch (err) {
-        lineFx.push({ tl: blockReveal(p) });
-      }
-    });
-    ScrollTrigger.refresh();
-  }
-  function rebuildLetterLines() {
-    if (!linesBuilt) return;
-    killLineFx();
-    linesBuilt = false;
-    buildLetterLines();
+    letterFx = [];
   }
 
+  /* cada grupo se revela en un tramo corto: de 88% a 42% del viewport, scrub 0.5 */
+  function groupReveal(elems, vars, anchor) {
+    var tw = gsap.from(elems, vars);
+    var a = anchor || elems[0];
+    var trig = ScrollTrigger.create({ trigger: a, start: "top 88%", end: "top 42%", scrub: 0.5, animation: tw });
+    try { tw.progress(trig.progress); } catch (e) {}   /* estado correcto ya al crearse */
+    return { el: a, trig: trig, tw: tw, targets: elems };
+  }
+
+  function blockReveal(p) {
+    var tw = gsap.from(p, { opacity: 0, y: 34, ease: "none",
+      scrollTrigger: { trigger: p, start: "top 88%", end: "top 50%", scrub: 0.5 } });
+    var trig = tw.scrollTrigger;
+    if (trig) { try { tw.progress(trig.progress); } catch (e) {} }
+    return { groups: [{ el: p, trig: trig, tw: tw, targets: [p] }] };
+  }
+
+  function buildLetterFX() {
+    if (linesBuilt) return;
+    linesBuilt = true;
+    /* párrafo One Piece (#p5, excluido del loop .pl): palabras en grupos de ~2 líneas */
+    var p5 = $("#p5");
+    if (p5) {
+      if (hasSplit) {
+        try {
+          var spw = SplitText.create(p5, { type: "words", wordsClass: "wd" });
+          var wgroups = [], words = spw.words;
+          for (var w = 0; w < words.length; w += 18) {
+            wgroups.push(groupReveal(words.slice(w, w + 18), { opacity: 0, yPercent: 42, stagger: 0.05, ease: "none" }));
+          }
+          letterFx.push({ split: spw, groups: wgroups });
+        } catch (err) { letterFx.push(blockReveal(p5)); }
+      } else letterFx.push(blockReveal(p5));
+    }
+    /* el resto de párrafos: líneas enmascaradas en grupos de 3 con mini-trigger propio */
+    $$(".pl").forEach(function (p) {
+      if (p.id === "p5") return; /* ya revelado por palabras */
+      if (!hasSplit) { letterFx.push(blockReveal(p)); return; }
+      try {
+        var split = SplitText.create(p, { type: "lines", mask: "lines", linesClass: "ln" });
+        var groups = [], L = split.lines;
+        for (var i = 0; i < L.length; i += 3) {
+          var a0 = L[i].parentElement; /* el wrapper de la máscara no se transforma: medidas exactas */
+          groups.push(groupReveal(L.slice(i, i + 3), { yPercent: 118, stagger: 0.04, ease: "none" }, (a0 && a0 !== p) ? a0 : L[i]));
+        }
+        letterFx.push({ split: split, groups: groups });
+      } catch (err) {
+        letterFx.push(blockReveal(p));
+      }
+    });
+    /* subrayado dorado del Den Den Mushi: su propio mini-trigger sobre la frase */
+    if (phrase) {
+      var uo = { u: 0 };
+      var utw = gsap.to(uo, { u: 1, ease: "power1.inOut", duration: 1,
+        onUpdate: function () { phrase.style.backgroundSize = (uo.u * 100).toFixed(1) + "% 2px"; } });
+      var utrig = ScrollTrigger.create({ trigger: phrase, start: "top 74%", end: "top 34%", scrub: 0.5, animation: utw });
+      try { utw.progress(utrig.progress); } catch (e) {}
+      letterFx.push({ groups: [{ el: phrase, trig: utrig, tw: utw, targets: [phrase] }] });
+    }
+    ScrollTrigger.refresh();
+  }
+
+  function rebuildLetterFX() {
+    if (!linesBuilt) return;
+    killFx();                 /* kill + revert + rebuild síncronos: sin pintura intermedia, sin flashes */
+    linesBuilt = false;
+    buildLetterFX();
+  }
+
+  /* ---- watchdog anti-blanco (~2.5 Hz): ninguna caja vacía quieta en pantalla ---- */
+  var wdAcc = 0;
+  gsap.ticker.add(function (time, dMs) {
+    wdAcc += dMs || 16;
+    if (wdAcc < 400) return;
+    wdAcc = 0;
+    if (document.hidden || !letterFx.length) return;
+    var vh = window.innerHeight, offenders = [];
+    for (var f = 0; f < letterFx.length; f++) {
+      var groups = letterFx[f].groups; if (!groups) continue;
+      for (var g = 0; g < groups.length; g++) {
+        var gr = groups[g];
+        if (!gr.el || gr.done) continue;
+        if (!gr.trig) { gr.done = true; continue; }
+        var r = gr.el.getBoundingClientRect();      /* fase de lectura */
+        var inZone = r.top < vh * 0.42 && r.bottom > 0;
+        if (gr.trig.progress >= 0.999) {
+          if (inZone) { try { gr.tw.progress(1); } catch (e) {} }  /* asegura el estado final */
+          gr.done = true;
+        } else if (inZone) {
+          offenders.push(gr);   /* trigger ya debió completarse y no lo hizo */
+        }
+      }
+    }
+    for (var o = 0; o < offenders.length; o++) {     /* fase de escritura, tras leer todo */
+      var og = offenders[o];
+      try { og.tw.progress(1); } catch (e) {}
+      og.forced = (og.forced || 0) + 1;
+      if (og.forced >= 3) {   /* insiste en regresar: fijar revelado y retirar el trigger */
+        try { og.trig.kill(); } catch (e) {}
+        try { gsap.set(og.targets, { yPercent: 0, opacity: 1 }); } catch (e) {}
+        og.done = true;
+      }
+    }
+  });
+
+  /* ---- build tras las fuentes (race 1.6 s) + rebuild flashless si llegan tarde ---- */
   var fontsSettled = false;
   var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
   fontsReady.then(function () { fontsSettled = true; });
   Promise.race([fontsReady, new Promise(function (r) { setTimeout(r, 1600); })]).then(function () {
     var settled = fontsSettled;
-    buildLetterLines();
-    if (!settled) fontsReady.then(function () { rebuildLetterLines(); });
+    buildLetterFX();
+    if (!settled) fontsReady.then(function () { rebuildLetterFX(); });
   });
 
-  /* ---- al girar el teléfono, re-partir líneas ---- */
+  /* ---- rotación/resize: re-partir líneas sin dejar cajas vacías ---- */
   var lastW = window.innerWidth, rzT = null;
+  window.addEventListener("orientationchange", function () {
+    setTimeout(function () { lastW = window.innerWidth; rebuildLetterFX(); }, 80);
+  });
   window.addEventListener("resize", function () {
     var w = window.innerWidth;
     if (Math.abs(w - lastW) > 64) {
       if (rzT) clearTimeout(rzT);
-      rzT = setTimeout(function () { lastW = w; rebuildLetterLines(); }, 350);
+      rzT = setTimeout(function () { lastW = w; rebuildLetterFX(); }, 250);
     }
   });
 })();
