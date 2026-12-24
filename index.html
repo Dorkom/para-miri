@@ -54,7 +54,8 @@ p { orphans: 3; widows: 3; }
 .st.warm { background: #ffe2b0; box-shadow: 0 0 6px 1px rgba(255,220,150,.5); }
 @keyframes twinkle { 0%,100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 
-.moon { position: fixed; top: 9vh; right: 8vw; width: clamp(56px, 16vw, 92px); height: clamp(56px, 16vw, 92px);
+.moon { position: fixed; top: 9vh; right: 8vw; width: 72px; height: 72px;
+  width: clamp(56px, 16vw, 92px); height: clamp(56px, 16vw, 92px);
   z-index: 2; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 38% 34%, #fdf3cf, #f0d489 55%, #d9b45c 100%);
   box-shadow: 0 0 34px 8px rgba(240,212,137,.28), 0 0 90px 30px rgba(240,212,137,.12); }
@@ -79,7 +80,7 @@ p { orphans: 3; widows: 3; }
 @keyframes drift { to { transform: translateX(-50%); } }
 .wave.driven { animation: none; }
 
-#ship { position: fixed; left: 30vw; bottom: 13vh; width: clamp(150px, 36vw, 250px);
+#ship { position: fixed; left: 30vw; bottom: 13vh; width: 200px; width: clamp(150px, 36vw, 250px);
   z-index: 4; pointer-events: none; will-change: transform; }
 #shipBob { width: 100%; will-change: transform; }
 #shipBob svg { display: block; width: 100%; height: auto; }
@@ -103,15 +104,15 @@ p { orphans: 3; widows: 3; }
   padding: calc(12vh + var(--sa-t)) 6vw 30vh; margin: 0 auto; }
 .kicker { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: #a7b4d6; margin: 0 0 1.2rem; }
 #heroTitle { font-family: 'Pirata One', 'Alegreya', Georgia, serif; font-weight: 400;
-  font-size: clamp(2.7rem, 12.5vw, 4.6rem); line-height: 1.04; color: var(--gold2);
+  font-size: 3rem; font-size: clamp(2.7rem, 12.5vw, 4.6rem); line-height: 1.04; color: var(--gold2);
   margin: 0 0 1rem; text-shadow: 0 3px 18px rgba(0,0,0,.55); }
 .heroSub { font-style: italic; font-size: 1.05rem; color: #c4cde4; margin: 0; }
 
 .hintWrap { position: absolute; left: 0; right: 0; bottom: 26vh; display: flex; justify-content: center; z-index: 3; }
-#hint { display: inline-flex; flex-direction: column; align-items: center; gap: .5rem;
+#hint { display: inline-flex; flex-direction: column; align-items: center;
   background: none; border: 0; color: #d5dcec; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase;
   padding: 12px 22px; cursor: pointer; -webkit-user-select: none; user-select: none; }
-#hint .chev { width: 30px; height: 18px; animation: hintbob 2.2s ease-in-out infinite; }
+#hint .chev { width: 30px; height: 18px; margin-bottom: 6px; animation: hintbob 2.2s ease-in-out infinite; }
 @keyframes hintbob { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(7px); opacity: 1; } }
 
 .pier { position: absolute; left: 0; bottom: 15vh; width: 30vw; min-width: 118px; z-index: 1; }
@@ -205,6 +206,16 @@ p { orphans: 3; widows: 3; }
     transition-duration: .01ms !important; scroll-behavior: auto !important;
   }
 }
+
+/* ============ modo compat: salida de emergencia, TODO el texto visible siempre ============ */
+body.compat .ln, body.compat .wd, body.compat .dropcap, body.compat .salutation,
+body.compat #p1, body.compat .firma, body.compat .sheet, body.compat #microcierre,
+body.compat .postmark, body.compat .stamp, body.compat #copo, body.compat #flourish,
+body.compat #heroTitle { opacity: 1 !important; transform: none !important; }
+body.compat .ddm-phrase { background-size: 100% 2px !important; }
+body.compat #flourishPath { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
+body.compat p.compat-hide { opacity: 0; }
+body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
 </style>
 </head>
 <body>
@@ -589,6 +600,202 @@ p { orphans: 3; widows: 3; }
 
   var windC = 0; /* viento global para la nieve (-1..1) */
 
+  /* ================= TELEMETRÍA (?debug) + MODO COMPAT (?compat) ================= */
+  var letterFx = [];              /* registro del watchdog: se llena en la zona GSAP y buildLetterFX */
+  var revealMode = "—";
+  var COMPAT = { on: false, reason: "" };
+  var rescueLog = { active: false, total: 0 };   /* telemetría del paracaídas de scroll */
+  var jsErrors = [], initErrs = 0;
+
+  var DBG = false, FORCEC = false;
+  try {
+    var qs = location.search || "";
+    DBG = /(?:^|[?&])debug(?:[=&]|$)/.test(qs);
+    FORCEC = /(?:^|[?&])compat(?:[=&]|$)/.test(qs);
+  } catch (e) {}
+
+  /* parser propio de userAgent (sin librerías) */
+  var uaInfo = (function () {
+    var ua = "";
+    try { ua = navigator.userAgent || ""; } catch (e) {}
+    var r = { ua: ua, name: "?", version: "", os: "", chrome: 0, compatHint: "" }, m;
+    if ((m = ua.match(/HonorBrowser\/([\d.]+)/))) { r.name = "HonorBrowser"; r.version = m[1]; }
+    else if ((m = ua.match(/HuaweiBrowser\/([\d.]+)/))) { r.name = "HuaweiBrowser"; r.version = m[1]; }
+    else if ((m = ua.match(/MiuiBrowser\/([\d.]+)/i)) || (m = ua.match(/MiBrowser\/([\d.]+)/i))) { r.name = "Mi Browser"; r.version = m[1]; }
+    else if ((m = ua.match(/HBPC\/([\d.]+)/))) { r.name = "Huawei HBPC"; r.version = m[1]; }
+    else if ((m = ua.match(/SamsungBrowser\/([\d.]+)/))) { r.name = "Samsung Internet"; r.version = m[1]; }
+    else if ((m = ua.match(/YaBrowser\/([\d.]+)/))) { r.name = "Yandex"; r.version = m[1]; }
+    else if ((m = ua.match(/OPR\/([\d.]+)/))) { r.name = "Opera"; r.version = m[1]; }
+    else if ((m = ua.match(/Edg(?:e|A|iOS)?\/([\d.]+)/))) { r.name = "Edge"; r.version = m[1]; }
+    else if ((m = ua.match(/FxiOS\/([\d.]+)/))) { r.name = "Firefox iOS"; r.version = m[1]; }
+    else if ((m = ua.match(/Firefox\/([\d.]+)/))) { r.name = "Firefox"; r.version = m[1]; }
+    else if ((m = ua.match(/CriOS\/([\d.]+)/))) { r.name = "Chrome iOS"; r.version = m[1]; }
+    else if ((m = ua.match(/Chrome\/([\d.]+)/))) { r.name = "Chrome"; r.version = m[1]; }
+    else if ((m = ua.match(/Version\/([\d.]+)\s.*Safari/))) { r.name = "Safari"; r.version = m[1]; }
+    else if (ua.indexOf("Safari") >= 0) { r.name = "Safari"; }
+    if ((m = ua.match(/Android[ \/]([\d.]+)/))) r.os = "Android " + m[1];
+    else if ((m = ua.match(/(?:iPhone |CPU )OS ([\d_]+)/))) r.os = "iOS " + m[1].replace(/_/g, ".");
+    if ((m = ua.match(/(?:Chrome|Chromium|CriOS)\/([\d]+)/))) r.chrome = parseInt(m[1], 10) || 0;
+    /* disparador (b) del compat: forks con base vieja o Chromium < 110 (Safari iOS ni Chrome moderno nunca caen) */
+    var forks = ["HonorBrowser", "HuaweiBrowser", "HBPC", "MagicOS", "MiuiBrowser", "MiBrowser"], i;
+    for (i = 0; i < forks.length; i++) if (ua.indexOf(forks[i]) >= 0) { r.compatHint = "fork " + forks[i]; break; }
+    if (!r.compatHint && r.chrome && r.chrome < 110) r.compatHint = "Chromium " + r.chrome + " < 110";
+    return r;
+  })();
+
+  /* captura de errores JS: alimenta el panel ?debug y el disparador (c) del compat */
+  function noteErr(msg, src, benign) {
+    try {
+      jsErrors.push({ m: String(msg).slice(0, 110), s: String(src || "").slice(0, 70) });
+      if (jsErrors.length > 8) jsErrors.shift();
+      if (!benign) initErrs++;
+    } catch (e) {}
+  }
+  window.addEventListener("error", function (e) {
+    var msg = (e && e.message) || "error sin mensaje";
+    var src = ((e && e.filename) || "") + ":" + ((e && e.lineno) || 0);
+    noteErr(msg, src, /ResizeObserver|Script error/i.test(String(msg)));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = (e && e.reason) || null, msg = (r && r.message) ? r.message : String(r);
+    noteErr("promise: " + msg, "", /ResizeObserver|Script error/i.test(String(msg)));
+  });
+
+  /* ============ MODO COMPAT: salida de emergencia (revelado simple, TODO el texto visible) ============ */
+  function enableCompat(reason) {
+    if (COMPAT.on) return;
+    COMPAT.on = true;
+    COMPAT.reason = reason || "?";
+    revealMode = "COMPAT (" + COMPAT.reason + ")";
+    try { document.body.classList.add("compat"); } catch (e) {}
+    try { if (typeof killAllFx === "function") killAllFx(); } catch (e) {}   /* mata letterFx con garantías (hot-switch incluido) */
+    try {
+      var fp = $("#flourishPath");
+      if (fp) { fp.style.strokeDasharray = ""; fp.style.strokeDashoffset = ""; }  /* floreado COMPLETO estático */
+      var ph = $(".ddm-phrase");
+      if (ph) ph.style.backgroundSize = "";                                       /* subrayado dorado completo */
+    } catch (e) {}
+    if (window.gsap) {
+      try {
+        var sels = [".salutation", "#p1", ".dropcap", ".firma", "#microcierre", ".sheet",
+                    ".postmark", ".stamp", "#copo", "#flourish", "#heroTitle", ".ln", ".wd"]
+          .filter(function (s) { return $(s); });
+        if (sels.length) gsap.set(sels, { clearProps: "opacity,transform" });
+      } catch (e) {}
+    }
+    compatFade();   /* fade suave opcional por párrafo (solo opacity, IntersectionObserver nativo) */
+  }
+  function compatFade() {
+    if (REDUCED || !("IntersectionObserver" in window)) return;   /* sin IO: todo queda visible estático */
+    var ps = $$(".sheet-inner p");
+    if (!ps || !ps.length) return;
+    var io = null;
+    try {
+      io = new IntersectionObserver(function (en) {
+        for (var i = 0; i < en.length; i++) {
+          if (en[i].isIntersecting) { en[i].target.classList.add("compat-in"); io.unobserve(en[i].target); }
+        }
+      }, { rootMargin: "0px 0px -6% 0px", threshold: 0.01 });
+    } catch (e) { return; }
+    ps.forEach(function (p) { p.classList.add("compat-hide"); io.observe(p); });
+    /* red de seguridad: a los 2.5 s, cualquier párrafo visible que siga oculto se muestra */
+    setTimeout(function () {
+      ps.forEach(function (p) {
+        try {
+          var r = p.getBoundingClientRect();
+          if (r.top < window.innerHeight * 0.9 && r.bottom > 0) p.classList.add("compat-in");
+        } catch (e) { p.classList.add("compat-in"); }
+      });
+    }, 2500);
+  }
+  /* disparador (c): ≥2 errores JS reales durante la init del texto (ventana 5 s tras load, conmutación en caliente) */
+  var compatCTimer = null;
+  function armCompatC() {
+    if (compatCTimer) return;
+    compatCTimer = setTimeout(function () {
+      if (!COMPAT.on && initErrs >= 2) enableCompat("c: " + initErrs + " errores JS en init");
+    }, 5000);
+  }
+  try {
+    if (document.readyState === "complete") armCompatC();
+    else window.addEventListener("load", armCompatC);
+  } catch (e) { armCompatC(); }
+  setTimeout(armCompatC, 12000); /* por si el load nunca dispara */
+
+  /* disparadores tempranos: (d) manual por URL, (b) heurística de navegador viejo/fork */
+  if (FORCEC) enableCompat("d: ?compat (manual)");
+  else if (uaInfo.compatHint) enableCompat("b: " + uaInfo.compatHint);
+
+  /* ================= DIAGNÓSTICO: solo visible con ?debug ================= */
+  if (DBG) (function () {
+    var panel = document.createElement("DIV");
+    panel.id = "dbgPanel";
+    var st = panel.style;
+    st.position = "fixed"; st.top = "0"; st.left = "0"; st.right = "0"; st.zIndex = "9999";
+    st.pointerEvents = "none"; st.background = "rgba(0,0,0,.85)"; st.color = "#fff";
+    st.font = "11px/1.5 Menlo, Consolas, 'Courier New', monospace";
+    st.padding = "6px 30px 8px 10px"; st.whiteSpace = "pre-wrap"; st.wordBreak = "break-all";
+    st.maxHeight = "42vh"; st.overflow = "hidden";
+    try { st.paddingTop = "calc(6px + env(safe-area-inset-top, 0px))"; } catch (e) {}
+    var body = document.createElement("DIV");
+    var btn = document.createElement("BUTTON");
+    btn.textContent = "×";
+    var bs = btn.style;
+    bs.position = "absolute"; bs.top = "3px"; bs.right = "3px"; bs.width = "30px"; bs.height = "30px";
+    bs.pointerEvents = "auto"; bs.background = "rgba(255,255,255,.15)"; bs.color = "#fff";
+    bs.border = "0"; bs.borderRadius = "6px"; bs.font = "bold 15px/30px sans-serif";
+    bs.cursor = "pointer"; bs.touchAction = "manipulation"; bs.textAlign = "center"; bs.padding = "0";
+    var timer = null;
+    btn.addEventListener("click", function () {
+      if (timer) clearInterval(timer);
+      if (panel.parentNode) panel.parentNode.removeChild(panel);
+    });
+    panel.appendChild(body);
+    panel.appendChild(btn);
+    document.body.appendChild(panel);
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function fcheck(f) {
+      try { return (document.fonts && document.fonts.check) ? (document.fonts.check("18px " + f) ? "sí" : "NO") : "?"; }
+      catch (e) { return "?"; }
+    }
+    function render() {
+      var stuck = 0, tot = 0;
+      try {
+        for (var f = 0; f < letterFx.length; f++) {
+          var grs = letterFx[f].groups; if (!grs) continue;
+          for (var i = 0; i < grs.length; i++) {
+            var gr = grs[i]; tot++;
+            if (!gr || !gr.trig || gr.done || gr.trig.progress >= 0.99) continue;
+            var r = gr.el.getBoundingClientRect();
+            if (r.top < window.innerHeight * 0.8 && r.bottom > 0) stuck++;
+          }
+        }
+      } catch (e) {}
+      var g = window.gsap, h = [];
+      h.push("NAVEGADOR: " + esc(uaInfo.name + " " + uaInfo.version + (uaInfo.os ? " · " + uaInfo.os : "")) +
+             (uaInfo.chrome ? " (Chromium " + uaInfo.chrome + ")" : ""));
+      h.push("UA: " + esc(uaInfo.ua.slice(0, 110) + (uaInfo.ua.length > 110 ? "…" : "")));
+      h.push("GSAP: " + (g ? ("v" + (g.version || "?")) : "NO CARGA") +
+             " · ScrollTrigger: " + (window.ScrollTrigger ? "sí" : "no") +
+             " · SplitText: " + (window.SplitText ? "sí" : "no") +
+             " · DrawSVG: " + (window.DrawSVGPlugin ? "sí" : "no"));
+      h.push("ERRORES JS: " + jsErrors.length);
+      for (var k = 0; k < Math.min(jsErrors.length, 5); k++) {
+        h.push('<span style="color:#ff6b6f">  × ' + esc(jsErrors[k].m) + " @" + esc(jsErrors[k].s) + "</span>");
+      }
+      h.push("REVEAL: " + esc(revealMode) + " · letterFx: " + letterFx.length + " entradas · grupos: " + tot +
+             ' · <span style="color:' + (stuck > 0 ? "#ff6b6f" : "#8fe3b0") + '">ATASCADOS: ' + stuck + "</span>");
+      h.push("PARACAÍDAS scroll: " + (rescueLog.active ? "ACTIVO (gesto en curso)" : "inactivo") +
+             " · activaciones total: " + rescueLog.total);
+      h.push("scrollY: " + Math.round(window.pageYOffset || 0) + " · innerHeight: " + window.innerHeight +
+             " · fonts: " + (document.fonts ? document.fonts.status : "?") +
+             " · Alegreya: " + fcheck("Alegreya") + " · Pirata One: " + fcheck('"Pirata One"'));
+      body.innerHTML = h.join("<br>");
+    }
+    render();
+    timer = setInterval(render, 500);
+  })();
+
   /* ================= PARACAÍDAS: solo entra en acción si el navegador bloqueó el scroll nativo =================
      Listeners 100% pasivos (nunca preventDefault). Si tras ~3 touchmove con el dedo moviéndose >12px
      acumulados el scrollY NO cambió (nativo muerto), ESE gesto se conduce a mano (scrollTo 1:1) hasta
@@ -600,7 +807,7 @@ p { orphans: 3; widows: 3; }
              (document.body && document.body.scrollTop) || 0;
     }
     var active = false, rescue = false, touchId = null, startY = 0, startTouchY = 0, moves = 0, lastSet = -1;
-    function reset() { active = false; rescue = false; touchId = null; moves = 0; lastSet = -1; }
+    function reset() { active = false; rescue = false; touchId = null; moves = 0; lastSet = -1; rescueLog.active = false; }
     window.addEventListener("touchstart", function (e) {
       if (!e.touches || !e.touches.length) return;
       if (e.touches.length > 1) { reset(); return; }           /* multi-touch: fuera (solo primer dedo) */
@@ -620,7 +827,7 @@ p { orphans: 3; widows: 3; }
       if (!rescue) {
         moves++;
         if (moves >= 3 && Math.abs(dy) > 12) {
-          if (Math.abs(pageY() - startY) < 1) rescue = true;   /* nativo muerto → rescatar este gesto */
+          if (Math.abs(pageY() - startY) < 1) { rescue = true; rescueLog.active = true; rescueLog.total += 1; }  /* nativo muerto → rescatar este gesto */
           else reset();                                        /* nativo vivo → no estorbar jamás */
         }
         return;
@@ -828,6 +1035,7 @@ p { orphans: 3; widows: 3; }
   /* sin movimiento preferido, o sin GSAP: carta estática y legible */
   if (REDUCED || !hasGSAP) {
     if (REDUCED) document.body.classList.add("rm");
+    revealMode = REDUCED ? "estático (prefers-reduced-motion)" : "estático (GSAP no cargó)";
     return;
   }
 
@@ -836,6 +1044,8 @@ p { orphans: 3; widows: 3; }
   if (window.SplitText && window.SplitText.create) { try { gsap.registerPlugin(SplitText); hasSplit = true; } catch (e) {} }
   if (window.DrawSVGPlugin) { try { gsap.registerPlugin(DrawSVGPlugin); hasDraw = true; } catch (e) {} }
   ScrollTrigger.config({ ignoreMobileResize: true });
+  /* disparador (a) del compat: sin SplitText usable → revelado simple */
+  if (!hasSplit) enableCompat("a: SplitText no disponible / falló al registrar");
 
   var ship = $("#ship");
   var phrase = $(".ddm-phrase");
@@ -843,12 +1053,10 @@ p { orphans: 3; widows: 3; }
   var waveTweens = [], waveBase = [];
   var vT = 1, vC = 1, windT = 0;
 
-  /* registro del watchdog anti-blanco: se llena aquí (reveles fijos) y en buildLetterFX (grupos) */
-  var letterFx = [];
-  /* apunta un reveal de texto que vive FUERA de letterFx para que el watchdog también lo vigile */
+  /* letterFx está declarado arriba (telemetría/compat); watchText apunta reveals fijos al watchdog */
   function watchText(tl, el, finale) {
     try {
-      if (tl && tl.scrollTrigger && el) {
+      if (!COMPAT.on && tl && tl.scrollTrigger && el) {
         letterFx.push({ permanent: true, groups: [{ el: el, trig: tl.scrollTrigger, tw: tl, targets: [el], finale: !!finale }] });
       }
     } catch (e) {}
@@ -856,7 +1064,7 @@ p { orphans: 3; widows: 3; }
 
   /* ---- intro del puerto ---- */
   var intro = gsap.timeline({ defaults: { ease: "power2.out" } });
-  if (hasSplit) {
+  if (hasSplit && !COMPAT.on) {
     try {
       var tSplit = SplitText.create("#heroTitle", { type: "words", mask: "words" });
       intro.from(tSplit.words, { yPercent: 125, opacity: 0, rotation: -6, stagger: 0.13, duration: 0.85, ease: "back.out(1.6)" }, 0.15);
@@ -1041,6 +1249,20 @@ p { orphans: 3; widows: 3; }
   /* letterFx ya está declarado y poblado arriba; entradas: { split?, permanent?, groups: [...] } */
   var linesBuilt = false;
 
+  /* mata TODO letterFx (entradas permanentes incluidas): lo usa el modo compat (hot-switch limpio) */
+  function killAllFx() {
+    letterFx.forEach(function (fx) {
+      try {
+        if (fx.groups) fx.groups.forEach(function (g) {
+          if (g.tw) g.tw.kill();
+          if (g.trig) g.trig.kill();
+        });
+        if (fx.split) fx.split.revert();
+      } catch (e) {}
+    });
+    letterFx = [];
+  }
+
   function killFx() {
     letterFx.forEach(function (fx) {
       if (fx.permanent) return;   /* los reveals fijos (saludo, p1, firma...) sobreviven los rebuilds */
@@ -1073,7 +1295,7 @@ p { orphans: 3; widows: 3; }
   }
 
   function buildLetterFX() {
-    if (linesBuilt) return;
+    if (linesBuilt || COMPAT.on) return;
     linesBuilt = true;
     /* párrafo One Piece (#p5, excluido del loop .pl): palabras en grupos de ~2 líneas */
     var p5 = $("#p5");
@@ -1086,7 +1308,7 @@ p { orphans: 3; widows: 3; }
             wgroups.push(groupReveal(words.slice(w, w + 18), { opacity: 0, yPercent: 42, stagger: 0.05, ease: "none" }));
           }
           letterFx.push({ split: spw, groups: wgroups });
-        } catch (err) { letterFx.push(blockReveal(p5)); }
+        } catch (err) { enableCompat("a: SplitText lanzó error al dividir (#p5)"); return; }
       } else letterFx.push(blockReveal(p5));
     }
     /* el resto de párrafos: líneas enmascaradas en grupos de 3 con mini-trigger propio */
@@ -1102,7 +1324,8 @@ p { orphans: 3; widows: 3; }
         }
         letterFx.push({ split: split, groups: groups });
       } catch (err) {
-        letterFx.push(blockReveal(p));
+        enableCompat("a: SplitText lanzó error al dividir (párrafo)");
+        return;
       }
     });
     /* subrayado dorado del Den Den Mushi: su propio mini-trigger sobre la frase */
@@ -1114,11 +1337,12 @@ p { orphans: 3; widows: 3; }
       try { utw.progress(utrig.progress); } catch (e) {}
       letterFx.push({ groups: [{ el: phrase, trig: utrig, tw: utw, targets: [phrase] }] });
     }
+    revealMode = "líneas+p5";
     ScrollTrigger.refresh();
   }
 
   function rebuildLetterFX() {
-    if (!linesBuilt) return;
+    if (!linesBuilt || COMPAT.on) return;
     killFx();                 /* kill + revert + rebuild síncronos: sin pintura intermedia, sin flashes */
     linesBuilt = false;
     buildLetterFX();
