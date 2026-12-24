@@ -476,14 +476,14 @@ p { orphans: 3; widows: 3; }
             <path id="flourishPath" d="M4 14 C 44 2 76 24 108 12 C 136 3 158 18 186 10" stroke="#b98a2e" stroke-width="2" fill="none" stroke-linecap="round"/>
           </svg>
           <svg id="copo" viewBox="0 0 30 30" aria-hidden="true">
-            <g stroke="#f4ead6" stroke-width="1.6" stroke-linecap="round" fill="none">
+            <g stroke="#8c6a1f" stroke-width="1.6" stroke-linecap="round" fill="none">
               <path d="M15 2 V28"/>
               <path d="M3.3 8.5 L26.7 21.5"/>
               <path d="M3.3 21.5 L26.7 8.5"/>
               <path d="M12 5 L15 8 L18 5"/>
               <path d="M12 25 L15 22 L18 25"/>
             </g>
-            <circle cx="15" cy="15" r="2" fill="#e8c268"/>
+            <circle cx="15" cy="15" r="2" fill="#b98a2e"/>
           </svg>
         </p>
       </div>
@@ -843,6 +843,17 @@ p { orphans: 3; widows: 3; }
   var waveTweens = [], waveBase = [];
   var vT = 1, vC = 1, windT = 0;
 
+  /* registro del watchdog anti-blanco: se llena aquí (reveles fijos) y en buildLetterFX (grupos) */
+  var letterFx = [];
+  /* apunta un reveal de texto que vive FUERA de letterFx para que el watchdog también lo vigile */
+  function watchText(tl, el, finale) {
+    try {
+      if (tl && tl.scrollTrigger && el) {
+        letterFx.push({ permanent: true, groups: [{ el: el, trig: tl.scrollTrigger, tw: tl, targets: [el], finale: !!finale }] });
+      }
+    } catch (e) {}
+  }
+
   /* ---- intro del puerto ---- */
   var intro = gsap.timeline({ defaults: { ease: "power2.out" } });
   if (hasSplit) {
@@ -932,53 +943,71 @@ p { orphans: 3; widows: 3; }
     for (var i = 0; i < waveTweens.length; i++) { try { waveTweens[i].timeScale(waveBase[i] * vC); } catch (e) {} }
   });
 
-  /* ---- travesía: ruta punteada + matasello ---- */
-  if (hasDraw) {
-    gsap.fromTo("#routePath", { drawSVG: "0%" }, { drawSVG: "100%", ease: "none",
-      scrollTrigger: { trigger: "#interlude", start: "top 85%", end: "bottom 60%", scrub: 0.5 } });
-  }
+  /* ---- travesía: ruta punteada + matasello ----
+     (sin DrawSVG aquí a propósito: ese plugin pisa el stroke-dasharray "1 11" y la ruta
+      punteada se volvería una línea SÓLIDA con restos inline = garabato. Se revela con
+      opacidad y los puntos caminan con dashoffset, conservando el estilo de mapa) */
+  gsap.fromTo("#routePath", { opacity: 0 }, { opacity: 0.5, ease: "none",
+    scrollTrigger: { trigger: "#interlude", start: "top 85%", end: "bottom 60%", scrub: 0.5 } });
+  gsap.to("#routePath", { strokeDashoffset: -120, duration: 9, repeat: -1, ease: "none" });
   gsap.timeline({ scrollTrigger: { trigger: ".postmark", start: "top 90%", end: "top 55%", scrub: 0.5 } })
     .fromTo(".postmark", { y: 80, opacity: 0, rotate: -9 }, { y: 0, opacity: 1, rotate: -2.5, ease: "none" }, 0)
     .fromTo(".stamp", { scale: 1.5, opacity: 0 }, { scale: 1, opacity: 1, ease: "power2.out", duration: 0.5 }, 0.35);
 
   /* ---- el pergamino sube del mar ---- */
-  gsap.timeline({ scrollTrigger: { trigger: ".sheet", start: "top 95%", end: "top 60%", scrub: 0.5 } })
+  var tlSheet = gsap.timeline({ scrollTrigger: { trigger: ".sheet", start: "top 95%", end: "top 60%", scrub: 0.5 } })
     .from(".sheet", { y: 110, opacity: 0, ease: "none" }, 0);
+  watchText(tlSheet, $(".sheet"));
 
   /* ---- saludo + primer párrafo (letra capital) ---- */
-  gsap.timeline({ scrollTrigger: { trigger: ".salutation", start: "top 88%", end: "top 50%", scrub: 0.5 } })
+  var tlSal = gsap.timeline({ scrollTrigger: { trigger: ".salutation", start: "top 88%", end: "top 50%", scrub: 0.5 } })
     .from(".salutation", { opacity: 0, y: 42, ease: "none" }, 0);
-  gsap.timeline({ scrollTrigger: { trigger: "#p1", start: "top 88%", end: "top 42%", scrub: 0.5 } })
+  watchText(tlSal, $(".salutation"));
+  var tlP1 = gsap.timeline({ scrollTrigger: { trigger: "#p1", start: "top 88%", end: "top 42%", scrub: 0.5 } })
     .from(".dropcap", { scale: 0.3, rotation: -14, opacity: 0, duration: 0.4, ease: "back.out(1.8)" }, 0)
     .from("#p1", { opacity: 0, y: 54, ease: "none", duration: 0.7 }, 0.12);
+  watchText(tlP1, $("#p1"));
 
   /* ---- párrafo One Piece: init del subrayado (el reveal por palabras vive en buildLetterFX) ---- */
   if (phrase) { try { phrase.style.backgroundSize = "0% 2px"; } catch (e) {} }
 
-  /* ---- firma: floreado dibujado + copo que se posa ---- */
+  /* ---- firma: floreado dibujado + copo que se posa (a prueba de trazos a medias) ---- */
   gsap.set("#copo", { opacity: 0 });
   if (hasDraw) { try { gsap.set("#flourishPath", { drawSVG: "0%" }); } catch (e) {} }
   else { try { gsap.set("#flourish", { scaleX: 0, transformOrigin: "100% 50%" }); } catch (e) {} }
-  gsap.timeline({ scrollTrigger: { trigger: ".firma", start: "top 88%", end: "top 46%", scrub: 0.5 } })
+  var tlFirma = gsap.timeline({ scrollTrigger: { trigger: ".firma", start: "top 88%", end: "top 46%", scrub: 0.5 } })
     .from(".firma", { opacity: 0, y: 44, ease: "none" }, 0);
+  watchText(tlFirma, $(".firma"), true); /* finale: si el watchdog fuerza la firma, el final también corre */
+  var finaleDone = false;
+  function runFinale() {
+    if (finaleDone) return;
+    finaleDone = true;
+    if (hasDraw) {
+      var ft = gsap.fromTo("#flourishPath", { drawSVG: "0%" }, { drawSVG: "100%", duration: 1.2, ease: "power2.out" });
+      /* paracaídas del trazo: si por lo que sea no terminó, se muestra COMPLETO — jamás a medias */
+      gsap.delayedCall(2.2, function () {
+        try { if (ft && ft.progress() < 1) gsap.set("#flourishPath", { drawSVG: "100%" }); } catch (e) {}
+      });
+    } else {
+      gsap.fromTo("#flourish", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out", transformOrigin: "100% 50%" });
+    }
+    gsap.timeline()
+      .fromTo("#copo", { y: -150, x: 30, rotation: -100, opacity: 0, scale: 1.25 },
+                        { y: 0, x: 0, rotation: 0, opacity: 1, scale: 1, duration: 1.6, ease: "power2.in" })
+      .to("#copo", { rotation: 6, duration: 0.4, yoyo: true, repeat: 3, ease: "sine.inOut" });
+  }
   ScrollTrigger.create({
     trigger: ".firma", start: "top 72%", once: true,
-    onEnter: function () {
-      if (hasDraw) gsap.fromTo("#flourishPath", { drawSVG: "0%" }, { drawSVG: "100%", duration: 1.2, ease: "power2.out" });
-      else gsap.fromTo("#flourish", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out", transformOrigin: "100% 50%" });
-      gsap.timeline()
-        .fromTo("#copo", { y: -150, x: 30, rotation: -100, opacity: 0, scale: 1.25 },
-                          { y: 0, x: 0, rotation: 0, opacity: 1, scale: 1, duration: 1.6, ease: "power2.in" })
-        .to("#copo", { rotation: 6, duration: 0.4, yoyo: true, repeat: 3, ease: "sine.inOut" });
-    }
+    onEnter: runFinale
   });
 
   /* ---- llegada: alba cálido, luna que se pone, microcierre, estrella fugaz ---- */
   gsap.timeline({ scrollTrigger: { trigger: "#fin", start: "top 95%", end: "bottom bottom", scrub: 0.5 } })
     .fromTo("#skyDawn", { opacity: 0 }, { opacity: 1, ease: "none" }, 0)
     .to(".moon", { opacity: 0.45, ease: "none" }, 0);
-  gsap.timeline({ scrollTrigger: { trigger: "#microcierre", start: "top 92%", end: "top 55%", scrub: 0.5 } })
+  var tlMc = gsap.timeline({ scrollTrigger: { trigger: "#microcierre", start: "top 92%", end: "top 55%", scrub: 0.5 } })
     .from("#microcierre", { opacity: 0, y: 38, ease: "none" }, 0);
+  watchText(tlMc, $("#microcierre"));
 
   gsap.set("#fugaz", { rotation: 24, opacity: 0 });
   var fugazOn = false, fugazCall = null;
@@ -1009,11 +1038,12 @@ p { orphans: 3; widows: 3; }
   })();
 
   /* ---- revelado de la carta: grupos cortos que nunca dejan cajas en blanco ---- */
-  var letterFx = [];   /* entradas: { split?, groups: [{el, trig, tw, targets, done?, forced?}] } */
+  /* letterFx ya está declarado y poblado arriba; entradas: { split?, permanent?, groups: [...] } */
   var linesBuilt = false;
 
   function killFx() {
     letterFx.forEach(function (fx) {
+      if (fx.permanent) return;   /* los reveals fijos (saludo, p1, firma...) sobreviven los rebuilds */
       try {
         if (fx.groups) fx.groups.forEach(function (g) {
           if (g.tw) g.tw.kill();
@@ -1022,7 +1052,7 @@ p { orphans: 3; widows: 3; }
         if (fx.split) fx.split.revert();
       } catch (e) {}
     });
-    letterFx = [];
+    letterFx = letterFx.filter(function (fx) { return !!fx.permanent; });
   }
 
   /* cada grupo se revela en un tramo corto: de 88% a 42% del viewport, scrub 0.5 */
@@ -1108,21 +1138,22 @@ p { orphans: 3; widows: 3; }
         var gr = groups[g];
         if (!gr.el || gr.done) continue;
         if (!gr.trig) { gr.done = true; continue; }
-        var r = gr.el.getBoundingClientRect();      /* fase de lectura */
-        var inZone = r.top < vh * 0.42 && r.bottom > 0;
+        var r = gr.el.getBoundingClientRect();      /* fase de lectura: posición REAL medida, inmune al drift del trigger */
+        var inZone = r.top < vh * 0.45 && r.bottom > 0;   /* <45% vh: zona de lectura (regla de oro) — cubre líneas Y palabras */
         if (gr.trig.progress >= 0.999) {
           if (inZone) { try { gr.tw.progress(1); } catch (e) {} }  /* asegura el estado final */
           gr.done = true;
         } else if (inZone) {
-          offenders.push(gr);   /* trigger ya debió completarse y no lo hizo */
+          offenders.push(gr);   /* ancla en zona de lectura con reveal incompleto (grupo de líneas O de palabras) */
         }
       }
     }
     for (var o = 0; o < offenders.length; o++) {     /* fase de escritura, tras leer todo */
       var og = offenders[o];
       try { og.tw.progress(1); } catch (e) {}
+      if (og.finale) { try { runFinale(); } catch (e) {} }  /* si hubo que forzar la firma, dibujar su final también */
       og.forced = (og.forced || 0) + 1;
-      if (og.forced >= 3) {   /* insiste en regresar: fijar revelado y retirar el trigger */
+      if (og.forced >= 3) {   /* tres ticks sin agarrar: trigger desincronizado → fijar revelado y retirarlo */
         try { og.trig.kill(); } catch (e) {}
         try { gsap.set(og.targets, { yPercent: 0, opacity: 1 }); } catch (e) {}
         og.done = true;
