@@ -767,7 +767,7 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
             var gr = grs[i]; tot++;
             if (!gr || !gr.trig || gr.done || gr.trig.progress >= 0.99) continue;
             var r = gr.el.getBoundingClientRect();
-            if (r.top < window.innerHeight * 0.8 && r.bottom > 0) stuck++;
+            if (r.top < window.innerHeight * 0.62 && r.bottom > 0) stuck++;   /* misma zona que el watchdog (62% vh): 0 = de verdad nada atascado */
           }
         }
       } catch (e) {}
@@ -1363,7 +1363,7 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
         if (!gr.el || gr.done) continue;
         if (!gr.trig) { gr.done = true; continue; }
         var r = gr.el.getBoundingClientRect();      /* fase de lectura: posición REAL medida, inmune al drift del trigger */
-        var inZone = r.top < vh * 0.45 && r.bottom > 0;   /* <45% vh: zona de lectura (regla de oro) — cubre líneas Y palabras */
+        var inZone = r.top < vh * 0.62 && r.bottom > 0;   /* <62% vh: zona de lectura ampliada (barra de URL Android cambia innerHeight ±56px) — cubre líneas Y palabras */
         if (gr.trig.progress >= 0.999) {
           if (inZone) { try { gr.tw.progress(1); } catch (e) {} }  /* asegura el estado final */
           gr.done = true;
@@ -1374,10 +1374,12 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
     }
     for (var o = 0; o < offenders.length; o++) {     /* fase de escritura, tras leer todo */
       var og = offenders[o];
+      var tp = 0;
+      try { tp = og.tw.progress(); } catch (e) { tp = 0; }   /* ¿el forzado anterior aguantó? sin regresión real no hay golpe */
       try { og.tw.progress(1); } catch (e) {}
       if (og.finale) { try { runFinale(); } catch (e) {} }  /* si hubo que forzar la firma, dibujar su final también */
-      og.forced = (og.forced || 0) + 1;
-      if (og.forced >= 3) {   /* tres ticks sin agarrar: trigger desincronizado → fijar revelado y retirarlo */
+      if (tp < 0.99) og.forced = (og.forced || 0) + 1;      /* solo cuenta golpe si el tween había regresado de verdad */
+      if (og.forced >= 3) {   /* tres golpes reales: trigger desincronizado → fijar revelado y retirarlo */
         try { og.trig.kill(); } catch (e) {}
         try { gsap.set(og.targets, { yPercent: 0, opacity: 1 }); } catch (e) {}
         og.done = true;
@@ -1406,6 +1408,36 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
       if (rzT) clearTimeout(rzT);
       rzT = setTimeout(function () { lastW = w; rebuildLetterFX(); }, 250);
     }
+  });
+
+  /* ---- realineación ÚNICA al estabilizarse la barra de URL (Android colapsa innerHeight ±56px; iOS toolbar igual) ----
+     ignoreMobileResize evita el jitter continuo pero deja los triggers desfasados hasta 56px respecto al
+     viewport real. Aquí solo miramos cambios de innerHeight >40px: cuando el tamaño se estabiliza 350 ms,
+     ScrollTrigger.refresh() recalcula TODAS las posiciones al viewport real, e inmediatamente después
+     re-forzamos la zona de lectura (62% vh) para que nada leído quede a medias tras el refresh. */
+  var lastH = window.innerHeight, hRT = null;
+  window.addEventListener("resize", function () {
+    var h = window.innerHeight;
+    if (Math.abs(h - lastH) <= 40) return;   /* solo colapso/expansión real de la barra, no jitter */
+    lastH = h;
+    if (hRT) clearTimeout(hRT);
+    hRT = setTimeout(function () {
+      hRT = null;
+      try { ScrollTrigger.refresh(); } catch (e) {}
+      /* protección post-refresh: todo grupo de la zona de lectura queda completo YA (sin esperar al watchdog) */
+      try {
+        var vh2 = window.innerHeight;
+        for (var f = 0; f < letterFx.length; f++) {
+          var grs = letterFx[f].groups; if (!grs) continue;
+          for (var g = 0; g < grs.length; g++) {
+            var gr = grs[g];
+            if (!gr || !gr.el || !gr.trig || gr.done || gr.trig.progress >= 0.99) continue;
+            var r2 = gr.el.getBoundingClientRect();
+            if (r2.top < vh2 * 0.62 && r2.bottom > 0) { try { gr.tw.progress(1); } catch (e) {} }
+          }
+        }
+      } catch (e) {}
+    }, 350);
   });
 })();
 </script>
