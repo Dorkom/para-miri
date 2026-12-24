@@ -158,9 +158,9 @@ p { orphans: 3; widows: 3; }
 /* --- escena 3: la carta --- */
 #letter { position: relative; padding: 4vh max(5vw, calc(var(--sa-r) + 14px)) 12vh max(5vw, calc(var(--sa-l) + 14px)); }
 .sheet { position: relative; max-width: 620px; margin: 0 auto; will-change: transform, opacity; }
-.sheet::before { content: ""; position: absolute; top: -26px; left: -14px; right: -14px; bottom: -26px;
-  background: radial-gradient(ellipse 62% 48% at 50% 52%, rgba(2,6,18,.5), rgba(2,6,18,0) 72%);
-  z-index: -1; pointer-events: none; border-radius: 40px; }
+.sheet::before { content: ""; position: absolute; top: -18px; left: -14px; right: -14px; bottom: -18px;
+  background: radial-gradient(ellipse 58% 44% at 50% 52%, rgba(2,6,18,.24), rgba(2,6,18,0) 64%);
+  z-index: -1; pointer-events: none; }
 .sheet-bg { position: absolute; top: -18px; left: -14px; width: calc(100% + 28px); height: calc(100% + 36px);
   pointer-events: none; }
 .compass { position: absolute; width: 78px; height: 78px; opacity: .15; pointer-events: none; }
@@ -171,8 +171,8 @@ p { orphans: 3; widows: 3; }
   hyphens: auto; -webkit-hyphens: auto; }
 .sheet-inner p { margin: 0 0 1.6em; }
 .salutation { font-size: 1.3em; font-weight: 700; color: #58231a; margin: 0 0 1.8em !important; }
-.dropcap { float: left; font-family: 'Pirata One', 'Alegreya', Georgia, serif; font-size: 3.4em; line-height: .82;
-  color: #8c6a1f; padding: .03em .12em 0 0; transform-origin: 18% 82%; }
+.dropcap { float: left; display: inline-block; font-family: 'Pirata One', 'Alegreya', Georgia, serif; font-size: 3.4em; line-height: .82;
+  color: #58231a; padding: .03em .12em 0 0; }
 .pl .ln { padding: 0 .12em; margin: 0 -.12em; }
 .ddm-phrase { color: #201509;
   background-image: linear-gradient(90deg, #b98a2e, #e0b45c);
@@ -1324,8 +1324,8 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
     .from(".salutation", { opacity: 0, y: 42, ease: "none" }, 0);
   watchText(tlSal, $(".salutation"));
   var tlP1 = gsap.timeline({ scrollTrigger: { trigger: "#p1", start: "top 88%", end: "top 42%", scrub: 0.5 } })
-    .from(".dropcap", { scale: 0.3, rotation: -14, opacity: 0, duration: 0.4, ease: "back.out(1.8)" }, 0)
-    .from("#p1", { opacity: 0, y: 54, ease: "none", duration: 0.7 }, 0.12);
+    .from(".dropcap", { opacity: 0, y: 26, ease: "none", duration: 0.35 }, 0)
+    .from("#p1", { opacity: 0, y: 54, ease: "none", duration: 0.7 }, 0.1);
   watchText(tlP1, $("#p1"));
 
   /* ---- párrafo One Piece: init del subrayado (el reveal por palabras vive en buildLetterFX) ---- */
