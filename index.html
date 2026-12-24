@@ -123,6 +123,12 @@ p { orphans: 3; widows: 3; }
 /* ============ contenido ============ */
 #page { position: relative; z-index: 10; }
 
+/* ============ pasar fotos: atracar de pantalla en pantalla (solo puerto y travesía) ============
+   html.snapzone (lo activa JS) enciende el snap obligatorio MIENTRAS el scroll está por
+   encima del arranque de la carta; dentro de la carta la clase se retira y el scroll es libre. */
+html.snapzone { scroll-snap-type: y mandatory; }
+#hero, #interlude, #letter { scroll-snap-align: start; scroll-snap-stop: always; }
+
 /* --- escena 1: puerto --- */
 #hero { position: relative; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; justify-content: center; }
 #heroInner { position: relative; z-index: 2; text-align: center; max-width: 30rem;
@@ -134,17 +140,18 @@ p { orphans: 3; widows: 3; }
 .heroSub { font-style: italic; font-size: 1.05rem; color: #c4cde4; margin: 0; }
 
 .hintWrap { position: absolute; left: 0; right: 0; bottom: 26vh; display: flex; justify-content: center; z-index: 3; }
-#hint { display: inline-flex; flex-direction: column; align-items: center;
+.hintWrap--inter { bottom: 12vh; }
+#hint, #hint2 { display: inline-flex; flex-direction: column; align-items: center;
   background: none; border: 0; color: #d5dcec; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase;
   padding: 12px 22px; cursor: pointer; -webkit-user-select: none; user-select: none; }
-#hint .chev { width: 30px; height: 18px; margin-bottom: 6px; animation: hintbob 2.2s ease-in-out infinite; }
+#hint .chev, #hint2 .chev { width: 30px; height: 18px; margin-bottom: 6px; animation: hintbob 2.2s ease-in-out infinite; }
 @keyframes hintbob { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(7px); opacity: 1; } }
 
 .pier { position: absolute; left: 0; bottom: 15vh; width: 30vw; min-width: 118px; z-index: 1; }
 #rope { position: absolute; left: 19vw; bottom: 22vh; width: 15vw; min-width: 62px; z-index: 2; }
 
 /* --- escena 2: travesía --- */
-#interlude { position: relative; min-height: 92vh; min-height: 92svh; }
+#interlude { position: relative; min-height: 100vh; min-height: 100svh; }
 #route { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 #routePath { stroke: var(--gold); stroke-width: 2.4; stroke-dasharray: 1 11; stroke-linecap: round; fill: none; opacity: .5; }
 .postmark-wrap { position: absolute; left: 0; right: 0; top: 40%; display: flex; justify-content: center; }
@@ -239,8 +246,9 @@ body.compat .postmark, body.compat .stamp, body.compat #copo, body.compat #flour
 body.compat #heroTitle { opacity: 1 !important; transform: none !important; }
 body.compat .ddm-phrase { background-size: 100% 2px !important; }
 body.compat #flourishPath { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; }
-body.compat p.compat-hide { opacity: 0; }
-body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
+/* fade de párrafos .pl: idéntico en modo normal y compat (lo activa JS con IntersectionObserver) */
+p.compat-hide { opacity: 0; transform: translateY(14px); }
+p.compat-in { opacity: 1; transform: none; transition: opacity .3s ease, transform .3s ease; }
 </style>
 </head>
 <body>
@@ -506,10 +514,19 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
           <path d="M14 74 Q 22 70 30 74 T 46 74 T 62 74" stroke="#8c6a1f" stroke-width="1.2" fill="none"/>
           <text x="58" y="79" text-anchor="end" font-family="Alegreya, Georgia, serif" font-size="9" fill="#8c6a1f">24</text>
         </svg>
-        <p class="pm1">ALTA MAR</p>
+        <p class="pm1">GRAND LINE</p>
         <p class="pm2">24 de diciembre</p>
         <p class="pm3">rumbo: la casa de Miri</p>
       </div>
+    </div>
+    <div class="hintWrap hintWrap--inter">
+      <button id="hint2" type="button" aria-label="Ir a la carta">
+        <svg class="chev" viewBox="0 0 30 18" aria-hidden="true">
+          <path d="M3 4 L15 11 L27 4" stroke="#d9a441" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M3 11 L15 18 L27 11" stroke="#d9a441" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".55"/>
+        </svg>
+        <span>rumbo a la Grand Line</span>
+      </button>
     </div>
   </section>
 
@@ -832,7 +849,7 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
   }
   function compatFade() {
     if (REDUCED || !("IntersectionObserver" in window)) return;   /* sin IO: todo queda visible estático */
-    var ps = $$(".sheet-inner p");
+    var ps = $$(".sheet-inner p.pl");
     if (!ps || !ps.length) return;
     var io = null;
     try {
@@ -842,7 +859,11 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
         }
       }, { rootMargin: "0px 0px -6% 0px", threshold: 0.01 });
     } catch (e) { return; }
-    ps.forEach(function (p) { p.classList.add("compat-hide"); io.observe(p); });
+    ps.forEach(function (p) {
+      if (p.classList.contains("compat-in")) return;   /* idempotente: compat tras normal no re-oculta */
+      p.classList.add("compat-hide");
+      io.observe(p);
+    });
     /* red de seguridad: a los 2.5 s, cualquier párrafo visible que siga oculto se muestra */
     setTimeout(function () {
       ps.forEach(function (p) {
@@ -1177,6 +1198,51 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
     });
   })();
 
+  /* ================= indicador 2: rumbo a la Grand Line ================= */
+  (function () {
+    var h2 = $("#hint2"); if (!h2) return;
+    h2.addEventListener("click", function () {
+      var el = $("#letter"); if (!el) return;
+      var y = el.getBoundingClientRect().top + (window.pageYOffset || window.scrollY || 0);
+      try { window.scrollTo({ top: y, behavior: REDUCED ? "auto" : "smooth" }); }
+      catch (e) { window.scrollTo(0, y); }
+    });
+  })();
+
+  /* ================= PASAR FOTOS: snap obligatorio SOLO en puerto/travesía =================
+     html.snapzone activa y mandatory mientras el scroll está por encima del arranque de la
+     carta: hero e interlude atracan de pantalla en pantalla (una foto = un swipe completo;
+     scroll-snap-stop: always impide saltárselas de un fling). Al entrar en la carta, la clase
+     se retira con histéresis de 40px: sin este gate, mandatory sin puntos de snap dentro de la
+     carta YAMCARÍA cada soltada de vuelta al arranque del pergamino. Si el paracaídas de scroll
+     entra en modo rescate (nativo muerto), el snap se retira también: el scrollTo del rescate
+     nunca pelea con el snap nativo; al soltar, el próximo scroll re-evalúa la zona. */
+  (function () {
+    var doc = document.documentElement, edge = 0, on = null;
+    function calc() {
+      var L = $("#letter");
+      edge = L ? (L.getBoundingClientRect().top + (window.pageYOffset || 0)) : 1e9;
+    }
+    function apply(want) {
+      if (want === on) return;
+      on = want;
+      if (want) doc.classList.add("snapzone"); else doc.classList.remove("snapzone");
+    }
+    function check() {
+      if (rescueLog.active) { apply(false); return; }   /* rescate conducido a mano: sin snap */
+      var y = window.pageYOffset || 0;
+      apply(on ? (y < edge + 40) : (y < edge - 40));    /* histéresis 40px alrededor del arranque */
+    }
+    calc();
+    check();   /* estado inicial según el scroll restaurado (recarga a mitad de carta = zona libre) */
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", function () { calc(); check(); });
+    try {
+      if (document.readyState === "complete") calc();
+      else window.addEventListener("load", calc, { passive: true });
+    } catch (e) {}
+  })();
+
   /* sin movimiento preferido, o sin GSAP: carta estática y legible */
   if (REDUCED || !hasGSAP) {
     if (REDUCED) document.body.classList.add("rm");
@@ -1189,8 +1255,8 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
   if (window.SplitText && window.SplitText.create) { try { gsap.registerPlugin(SplitText); hasSplit = true; } catch (e) {} }
   if (window.DrawSVGPlugin) { try { gsap.registerPlugin(DrawSVGPlugin); hasDraw = true; } catch (e) {} }
   ScrollTrigger.config({ ignoreMobileResize: true });
-  /* disparador (a) del compat: sin SplitText usable → revelado simple */
-  if (!hasSplit) enableCompat("a: SplitText no disponible / falló al registrar");
+  /* (disparador (a) del compat retirado: la carta ya no depende de SplitText — el título del
+     hero tiene su propio fallback en catch; quedan b/c/d: forks de navegador, 2+ errores JS, ?compat) */
 
   var ship = $("#ship");
   var phrase = $(".ddm-phrase");
@@ -1399,9 +1465,8 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
       onComplete: function () { gsap.delayedCall(3.4 + Math.random() * 2.6, blinkLoop); } });
   })();
 
-  /* ---- revelado de la carta: grupos cortos que nunca dejan cajas en blanco ---- */
-  /* letterFx ya está declarado y poblado arriba; entradas: { split?, permanent?, groups: [...] } */
-  var linesBuilt = false;
+  /* ---- texto de la carta: UN GRAN SLIDE — fade por párrafo (IO nativo) + subrayado scrub ---- */
+  /* letterFx ya está declarado y poblado arriba; entradas: { permanent?, groups: [...] } */
 
   /* mata TODO letterFx (entradas permanentes incluidas): lo usa el modo compat (hot-switch limpio) */
   function killAllFx() {
@@ -1417,72 +1482,11 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
     letterFx = [];
   }
 
-  function killFx() {
-    letterFx.forEach(function (fx) {
-      if (fx.permanent) return;   /* los reveals fijos (saludo, p1, firma...) sobreviven los rebuilds */
-      try {
-        if (fx.groups) fx.groups.forEach(function (g) {
-          if (g.tw) g.tw.kill();
-          if (g.trig) g.trig.kill();
-        });
-        if (fx.split) fx.split.revert();
-      } catch (e) {}
-    });
-    letterFx = letterFx.filter(function (fx) { return !!fx.permanent; });
-  }
-
-  /* cada grupo se revela en un tramo corto: de 88% a 42% del viewport, scrub 0.5 */
-  function groupReveal(elems, vars, anchor) {
-    var tw = gsap.from(elems, vars);
-    var a = anchor || elems[0];
-    var trig = ScrollTrigger.create({ trigger: a, start: "top 88%", end: "top 42%", scrub: 0.5, animation: tw });
-    try { tw.progress(trig.progress); } catch (e) {}   /* estado correcto ya al crearse */
-    return { el: a, trig: trig, tw: tw, targets: elems };
-  }
-
-  function blockReveal(p) {
-    var tw = gsap.from(p, { opacity: 0, y: 34, ease: "none",
-      scrollTrigger: { trigger: p, start: "top 88%", end: "top 50%", scrub: 0.5 } });
-    var trig = tw.scrollTrigger;
-    if (trig) { try { tw.progress(trig.progress); } catch (e) {} }
-    return { groups: [{ el: p, trig: trig, tw: tw, targets: [p] }] };
-  }
-
   function buildLetterFX() {
-    if (linesBuilt || COMPAT.on) return;
-    linesBuilt = true;
-    /* párrafo One Piece (#p5, excluido del loop .pl): palabras en grupos de ~2 líneas */
-    var p5 = $("#p5");
-    if (p5) {
-      if (hasSplit) {
-        try {
-          var spw = SplitText.create(p5, { type: "words", wordsClass: "wd" });
-          var wgroups = [], words = spw.words;
-          for (var w = 0; w < words.length; w += 18) {
-            wgroups.push(groupReveal(words.slice(w, w + 18), { opacity: 0, yPercent: 42, stagger: 0.05, ease: "none" }));
-          }
-          letterFx.push({ split: spw, groups: wgroups });
-        } catch (err) { enableCompat("a: SplitText lanzó error al dividir (#p5)"); return; }
-      } else letterFx.push(blockReveal(p5));
-    }
-    /* el resto de párrafos: líneas enmascaradas en grupos de 3 con mini-trigger propio */
-    $$(".pl").forEach(function (p) {
-      if (p.id === "p5") return; /* ya revelado por palabras */
-      if (!hasSplit) { letterFx.push(blockReveal(p)); return; }
-      try {
-        var split = SplitText.create(p, { type: "lines", mask: "lines", linesClass: "ln" });
-        var groups = [], L = split.lines;
-        for (var i = 0; i < L.length; i += 3) {
-          var a0 = L[i].parentElement; /* el wrapper de la máscara no se transforma: medidas exactas */
-          groups.push(groupReveal(L.slice(i, i + 3), { yPercent: 118, stagger: 0.04, ease: "none" }, (a0 && a0 !== p) ? a0 : L[i]));
-        }
-        letterFx.push({ split: split, groups: groups });
-      } catch (err) {
-        enableCompat("a: SplitText lanzó error al dividir (párrafo)");
-        return;
-      }
-    });
-    /* subrayado dorado del Den Den Mushi: su propio mini-trigger sobre la frase */
+    if (COMPAT.on) return;   /* en compat el texto ya está asegurado estático desde enableCompat */
+    revealMode = "fade simple + subrayado scrub";
+    compatFade();   /* los .pl aparecen una sola vez (opacity + y 300ms, IntersectionObserver nativo) */
+    /* el único scrub de texto que queda: el subrayado dorado de la frase del Den Den Mushi */
     if (phrase) {
       var uo = { u: 0 };
       var utw = gsap.to(uo, { u: 1, ease: "power1.inOut", duration: 1,
@@ -1491,15 +1495,7 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
       try { utw.progress(utrig.progress); } catch (e) {}
       letterFx.push({ groups: [{ el: phrase, trig: utrig, tw: utw, targets: [phrase] }] });
     }
-    revealMode = "líneas+p5";
     ScrollTrigger.refresh();
-  }
-
-  function rebuildLetterFX() {
-    if (!linesBuilt || COMPAT.on) return;
-    killFx();                 /* kill + revert + rebuild síncronos: sin pintura intermedia, sin flashes */
-    linesBuilt = false;
-    buildLetterFX();
   }
 
   /* ---- watchdog anti-blanco (~2.5 Hz): ninguna caja vacía quieta en pantalla ---- */
@@ -1541,28 +1537,8 @@ body.compat p.compat-in { opacity: 1; transition: opacity .3s ease; }
     }
   });
 
-  /* ---- build tras las fuentes (race 1.6 s) + rebuild flashless si llegan tarde ---- */
-  var fontsSettled = false;
-  var fontsReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
-  fontsReady.then(function () { fontsSettled = true; });
-  Promise.race([fontsReady, new Promise(function (r) { setTimeout(r, 1600); })]).then(function () {
-    var settled = fontsSettled;
-    buildLetterFX();
-    if (!settled) fontsReady.then(function () { rebuildLetterFX(); });
-  });
-
-  /* ---- rotación/resize: re-partir líneas sin dejar cajas vacías ---- */
-  var lastW = window.innerWidth, rzT = null;
-  window.addEventListener("orientationchange", function () {
-    setTimeout(function () { lastW = window.innerWidth; rebuildLetterFX(); }, 80);
-  });
-  window.addEventListener("resize", function () {
-    var w = window.innerWidth;
-    if (Math.abs(w - lastW) > 64) {
-      if (rzT) clearTimeout(rzT);
-      rzT = setTimeout(function () { lastW = w; rebuildLetterFX(); }, 250);
-    }
-  });
+  /* ---- build del texto (sin splits: nada que re-partir tras fuentes/rotación) ---- */
+  buildLetterFX();
 
   /* ---- realineación ÚNICA al estabilizarse la barra de URL (Android colapsa innerHeight ±56px; iOS toolbar igual) ----
      ignoreMobileResize evita el jitter continuo pero deja los triggers desfasados hasta 56px respecto al
